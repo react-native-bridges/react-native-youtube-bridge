@@ -77,24 +77,25 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-it.each(['destroy', 'replace'])(
-  'ignores callbacks after %s, including events during teardown',
-  (action) => {
-    const callbacks = listen();
-    const error = jest.spyOn(console, 'error').mockImplementation(() => {});
-    const { target, events } = mount();
-    target.destroy.mockImplementation(() =>
-      events.onStateChange({ target, data: PlayerState.PLAYING }),
-    );
-    if (action === 'destroy') controller.destroy();
-    else mount();
+it.each([
+  { action: 'destroy', run: () => controller.destroy() },
+  { action: 'replace', run: mount },
+])('ignores callbacks after $action, including events during teardown', ({ run }) => {
+  const callbacks = listen();
+  const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+  const { target, events } = mount();
+  target.destroy.mockImplementation(() =>
+    events.onStateChange({ target, data: PlayerState.PLAYING }),
+  );
+  run();
 
-    fireEvents(target, events);
-    for (const callback of Object.values(callbacks)) expect(callback).not.toHaveBeenCalled();
-    expect(error).not.toHaveBeenCalled();
-    expect(jest.getTimerCount()).toBe(0);
-  },
-);
+  fireEvents(target, events);
+  for (const callback of Object.values(callbacks)) {
+    expect(callback).not.toHaveBeenCalled();
+  }
+  expect(error).not.toHaveBeenCalled();
+  expect(jest.getTimerCount()).toBe(0);
+});
 
 it('continues delivering events from the replacement iframe', () => {
   const callbacks = listen();
@@ -102,20 +103,22 @@ it('continues delivering events from the replacement iframe', () => {
   mount();
   const { target, events } = mount();
   fireEvents(target, events);
-  for (const callback of Object.values(callbacks)) expect(callback).toHaveBeenCalledTimes(1);
+  for (const callback of Object.values(callbacks)) {
+    expect(callback).toHaveBeenCalledTimes(1);
+  }
 });
 
-it.each(['onReady', 'onMuteChange', 'onStateChange'] as const)(
-  'does not restart polling if %s destroys the player',
-  (name) => {
-    controller.updateCallbacks({ [name]: () => controller.destroy() });
-    const { target, events } = mount();
-    if (name === 'onReady') events.onReady({ target });
-    else events.onStateChange({ target, data: PlayerState.PLAYING });
-    expect(target.destroy).toHaveBeenCalledTimes(1);
-    expect(jest.getTimerCount()).toBe(0);
-  },
-);
+it.each([
+  ['onReady', 'onReady'],
+  ['onMuteChange', 'onStateChange'],
+  ['onStateChange', 'onStateChange'],
+] as const)('does not restart polling if %s destroys the player', (name, trigger) => {
+  controller.updateCallbacks({ [name]: () => controller.destroy() });
+  const { target, events } = mount();
+  events[trigger]({ target, data: PlayerState.PLAYING });
+  expect(target.destroy).toHaveBeenCalledTimes(1);
+  expect(jest.getTimerCount()).toBe(0);
+});
 
 it('does not combine progress readings across players or run a previous seek timeout', async () => {
   const progress = jest.fn();
@@ -123,8 +126,9 @@ it('does not combine progress readings across players or run a previous seek tim
   const { target, events } = mount();
   events.onStateChange({ target, data: PlayerState.PAUSED });
   expect(target.getCurrentTime).toHaveBeenCalled();
-  void controller.seekTo(12);
+  const seek = controller.seekTo(12);
   const current = mount();
+  await seek;
   await jest.advanceTimersByTimeAsync(250);
   expect(current.target.getDuration).not.toHaveBeenCalled();
   expect(current.target.getCurrentTime).not.toHaveBeenCalled();

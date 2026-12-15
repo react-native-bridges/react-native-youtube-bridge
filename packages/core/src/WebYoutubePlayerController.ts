@@ -88,7 +88,9 @@ class WebYoutubePlayerController {
       return;
     }
 
-    if (this.player) this.destroy();
+    if (this.player) {
+      this.destroy();
+    }
     this.desiredMuted = Boolean(config.playerVars?.muted);
     this.lastKnownMuted = null;
     this.stopMutedTracking();
@@ -111,7 +113,9 @@ class WebYoutubePlayerController {
       },
       events: {
         onReady: (event) => {
-          if (event.target !== this.player) return;
+          if (event.target !== this.player) {
+            return;
+          }
           const { playerInfo } = event.target;
           const readyMuted =
             typeof playerInfo.muted === 'boolean' ? playerInfo.muted : this.desiredMuted;
@@ -130,15 +134,21 @@ class WebYoutubePlayerController {
           });
 
           // A listener can synchronously destroy or replace the iframe.
-          if (event.target !== this.player) return;
+          if (event.target !== this.player) {
+            return;
+          }
           this.updateMutedState(readyMuted, true);
-          if (event.target !== this.player) return;
+          if (event.target !== this.player) {
+            return;
+          }
           this.applyDesiredMutedState();
           this.startProgressTracking();
           this.startMutedTracking();
         },
         onStateChange: (event) => {
-          if (event.target !== this.player) return;
+          if (event.target !== this.player) {
+            return;
+          }
           const state = event.data;
           const mutedState = event.target?.playerInfo?.muted;
 
@@ -146,13 +156,19 @@ class WebYoutubePlayerController {
             this.updateMutedState(mutedState, true);
           }
 
-          if (event.target !== this.player) return;
+          if (event.target !== this.player) {
+            return;
+          }
           this.callbacks.onStateChange?.(state);
 
-          if (event.target === this.player) this.handleStateChange(state);
+          if (event.target === this.player) {
+            this.handleStateChange(state);
+          }
         },
         onError: (event) => {
-          if (event.target !== this.player) return;
+          if (event.target !== this.player) {
+            return;
+          }
           console.error('YouTube player error:', event.data);
           const errorCode = event.data;
 
@@ -170,15 +186,21 @@ class WebYoutubePlayerController {
           });
         },
         onPlaybackQualityChange: (event) => {
-          if (event.target !== this.player) return;
+          if (event.target !== this.player) {
+            return;
+          }
           this.callbacks.onPlaybackQualityChange?.(event.data);
         },
         onPlaybackRateChange: (event) => {
-          if (event.target !== this.player) return;
+          if (event.target !== this.player) {
+            return;
+          }
           this.callbacks.onPlaybackRateChange?.(event.data);
         },
         onAutoplayBlocked: (event) => {
-          if (event.target !== this.player) return;
+          if (event.target !== this.player) {
+            return;
+          }
           this.callbacks.onAutoplayBlocked?.();
         },
       },
@@ -223,13 +245,13 @@ class WebYoutubePlayerController {
       return;
     }
 
-    this.progressInterval = setInterval(() => {
+    this.progressInterval = setInterval(async () => {
       if (!this.player || !this.player.getCurrentTime) {
         this.stopProgressTracking();
         return;
       }
 
-      void this.sendProgress();
+      await this.sendProgress();
     }, this.progressIntervalMs);
   }
 
@@ -242,15 +264,23 @@ class WebYoutubePlayerController {
 
   private async sendProgress(): Promise<void> {
     const player = this.player;
-    if (!player?.getCurrentTime) return;
+    if (!player?.getCurrentTime) {
+      return;
+    }
 
     try {
       const currentTime = await player.getCurrentTime();
-      if (player !== this.player) return;
+      if (player !== this.player) {
+        return;
+      }
       const duration = await player.getDuration();
-      if (player !== this.player) return;
+      if (player !== this.player) {
+        return;
+      }
       const loadedFraction = await player.getVideoLoadedFraction();
-      if (player !== this.player) return;
+      if (player !== this.player) {
+        return;
+      }
 
       this.callbacks.onProgress?.({
         currentTime,
@@ -259,7 +289,9 @@ class WebYoutubePlayerController {
         loadedFraction,
       });
     } catch (error) {
-      if (player !== this.player) return;
+      if (player !== this.player) {
+        return;
+      }
       console.error('Progress tracking error:', error);
       this.stopProgressTracking();
     }
@@ -406,7 +438,7 @@ class WebYoutubePlayerController {
     if (enabled) {
       this.lastKnownMuted = null;
       this.startMutedTracking();
-      void this.syncMutedStateFromPlayer();
+      this.syncMutedStateFromPlayer();
       return;
     }
 
@@ -420,7 +452,7 @@ class WebYoutubePlayerController {
 
     this.stopMutedTracking();
     this.mutedTrackingInterval = setInterval(() => {
-      void this.syncMutedStateFromPlayer();
+      this.syncMutedStateFromPlayer();
     }, MUTED_TRACKING_INTERVAL_MS);
   }
 
@@ -443,12 +475,16 @@ class WebYoutubePlayerController {
 
     try {
       const muted = await player.isMuted();
-      if (player !== this.player || interval !== this.mutedTrackingInterval) return;
+      if (player !== this.player || interval !== this.mutedTrackingInterval) {
+        return;
+      }
       this.updateMutedState(Boolean(muted), true);
     } catch {
       // ignore polling errors while player is transitioning
     } finally {
-      if (interval === this.mutedTrackingInterval) this.isMutedSyncing = false;
+      if (interval === this.mutedTrackingInterval) {
+        this.isMutedSyncing = false;
+      }
     }
   }
 
