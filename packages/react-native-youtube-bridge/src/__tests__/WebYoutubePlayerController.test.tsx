@@ -135,6 +135,54 @@ it('does not combine progress readings across players or run a previous seek tim
   expect(progress).not.toHaveBeenCalled();
 });
 
+it('keeps polling when the one-off progress read after seeking fails', async () => {
+  const onProgress = jest.fn();
+  const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+  const failure = new Error('seek read failed');
+  controller.updateCallbacks({ onProgress });
+  const { target, events } = mount();
+  events.onStateChange({ target, data: PlayerState.PLAYING });
+  target.getCurrentTime.mockRejectedValueOnce(failure);
+
+  await controller.seekTo(12);
+  await jest.advanceTimersByTimeAsync(200);
+  expect(error).toHaveBeenCalledWith('Progress tracking error:', failure);
+  expect(onProgress).not.toHaveBeenCalled();
+
+  await jest.advanceTimersByTimeAsync(800);
+  expect(target.getCurrentTime).toHaveBeenCalledTimes(2);
+  expect(onProgress).toHaveBeenCalledTimes(1);
+});
+
+it('stops the active polling timer when its own read fails', async () => {
+  const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+  const { target, events } = mount();
+  target.getCurrentTime.mockRejectedValueOnce(new Error('poll failed'));
+  events.onStateChange({ target, data: PlayerState.PLAYING });
+
+  await jest.advanceTimersByTimeAsync(2000);
+  expect(error).toHaveBeenCalledTimes(1);
+  expect(target.getCurrentTime).toHaveBeenCalledTimes(1);
+  expect(jest.getTimerCount()).toBe(0);
+});
+
+it('does not stop a restarted timer when an earlier poll on the same iframe fails', async () => {
+  const onProgress = jest.fn();
+  const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+  controller.updateCallbacks({ onProgress });
+  const { target, events } = mount();
+  const pending = Promise.withResolvers<number>();
+  target.getCurrentTime.mockReturnValueOnce(pending.promise);
+  events.onStateChange({ target, data: PlayerState.PLAYING });
+  await jest.advanceTimersByTimeAsync(1000);
+
+  controller.updateProgressInterval(500);
+  pending.reject(new Error('previous poll failed'));
+  await jest.advanceTimersByTimeAsync(500);
+  expect(error).toHaveBeenCalledTimes(1);
+  expect(onProgress).toHaveBeenCalledTimes(1);
+});
+
 it('does not let a late progress rejection stop the new timer', async () => {
   const progress = jest.fn();
   const error = jest.spyOn(console, 'error').mockImplementation(() => {});

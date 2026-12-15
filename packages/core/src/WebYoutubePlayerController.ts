@@ -218,14 +218,15 @@ class WebYoutubePlayerController {
       return;
     }
 
-    this.progressInterval = setInterval(async () => {
+    const interval = setInterval(async () => {
       if (!this.player || !this.player.getCurrentTime) {
         this.stopProgressTracking();
         return;
       }
 
-      await this.sendProgress();
+      await this.sendProgress(interval);
     }, this.progressIntervalMs);
+    this.progressInterval = interval;
   }
 
   stopProgressTracking(): void {
@@ -235,7 +236,7 @@ class WebYoutubePlayerController {
     }
   }
 
-  private async sendProgress(): Promise<void> {
+  private async sendProgress(interval?: ReturnType<typeof setInterval>): Promise<void> {
     const player = this.player;
     if (!player?.getCurrentTime) {
       return;
@@ -266,7 +267,10 @@ class WebYoutubePlayerController {
         return;
       }
       console.error('Progress tracking error:', error);
-      this.stopProgressTracking();
+      // Only a failed polling tick can stop the timer that started it.
+      if (interval !== undefined && interval === this.progressInterval) {
+        this.stopProgressTracking();
+      }
     }
   }
 
