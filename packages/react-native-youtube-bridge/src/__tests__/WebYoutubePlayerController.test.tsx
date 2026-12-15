@@ -1,0 +1,174 @@
+import {
+  PlayerState,
+  WebYoutubePlayerController,
+  type PlayerEvents,
+} from '@react-native-youtube-bridge/core';
+
+type Frame = ReturnType<typeof createFrame>;
+type Handlers = {
+  [K in Exclude<keyof PlayerEvents, 'onMuteChange' | 'onProgress'>]: (event: {
+    target: Frame;
+    data?: number | string;
+  }) => void;
+};
+
+function createFrame() {
+  return {
+    playerInfo: { muted: false, duration: 60 },
+    destroy: jest.fn(),
+    seekTo: jest.fn(),
+    getCurrentTime: jest.fn(async () => 15),
+    getDuration: jest.fn(async () => 60),
+    getVideoLoadedFraction: jest.fn(async () => 0.5),
+    isMuted: jest.fn(async () => false),
+  };
+}
+
+const originalWindow = global.window;
+const originalDocument = global.document;
+const frameConstructor = jest.fn((_id: string, _options: { events: Handlers }) => createFrame());
+let controller: WebYoutubePlayerController;
+
+function mount() {
+  controller.createPlayer('container', { videoId: 'AbZH7XWDW_k' });
+  const index = frameConstructor.mock.calls.length - 1;
+  const target = frameConstructor.mock.results[index]!.value as Frame;
+  const { events } = frameConstructor.mock.calls[index]![1];
+  return { target, events };
+}
+
+function listen() {
+  const callbacks = {
+    onReady: jest.fn(),
+    onStateChange: jest.fn(),
+    onMuteChange: jest.fn(),
+    onError: jest.fn(),
+    onPlaybackRateChange: jest.fn(),
+    onPlaybackQualityChange: jest.fn(),
+    onAutoplayBlocked: jest.fn(),
+  };
+  controller.updateCallbacks(callbacks);
+  return callbacks;
+}
+
+function fireEvents(target: Frame, events: Handlers) {
+  events.onReady({ target });
+  events.onStateChange({ target, data: PlayerState.PLAYING });
+  events.onError({ target, data: 100 });
+  events.onPlaybackRateChange({ target, data: 2 });
+  events.onPlaybackQualityChange({ target, data: 'hd720' });
+  events.onAutoplayBlocked({ target });
+}
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  frameConstructor.mockClear();
+  Object.assign(global, {
+    window: { YT: { Player: frameConstructor } },
+    document: { getElementById: () => ({}) },
+  });
+  controller = WebYoutubePlayerController.createInstance();
+});
+
+afterEach(() => {
+  controller.destroy();
+  Object.assign(global, { window: originalWindow, document: originalDocument });
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
+it.each(['destroy', 'replace'])(
+  'ignores callbacks after %s, including events during teardown',
+  (action) => {
+    const callbacks = listen();
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const { target, events } = mount();
+    target.destroy.mockImplementation(() =>
+      events.onStateChange({ target, data: PlayerState.PLAYING }),
+    );
+    if (action === 'destroy') controller.destroy();
+    else mount();
+
+    fireEvents(target, events);
+    for (const callback of Object.values(callbacks)) expect(callback).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(0);
+  },
+);
+
+it('continues delivering events from the replacement iframe', () => {
+  const callbacks = listen();
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  mount();
+  const { target, events } = mount();
+  fireEvents(target, events);
+  for (const callback of Object.values(callbacks)) expect(callback).toHaveBeenCalledTimes(1);
+});
+
+it.each(['onReady', 'onMuteChange', 'onStateChange'] as const)(
+  'does not restart polling if %s destroys the player',
+  (name) => {
+    controller.updateCallbacks({ [name]: () => controller.destroy() });
+    const { target, events } = mount();
+    if (name === 'onReady') events.onReady({ target });
+    else events.onStateChange({ target, data: PlayerState.PLAYING });
+    expect(target.destroy).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
+  },
+);
+
+it('does not combine progress readings across players or run a previous seek timeout', async () => {
+  const progress = jest.fn();
+  controller.updateCallbacks({ onProgress: progress });
+  const { target, events } = mount();
+  events.onStateChange({ target, data: PlayerState.PAUSED });
+  expect(target.getCurrentTime).toHaveBeenCalled();
+  void controller.seekTo(12);
+  const current = mount();
+  await jest.advanceTimersByTimeAsync(250);
+  expect(current.target.getDuration).not.toHaveBeenCalled();
+  expect(current.target.getCurrentTime).not.toHaveBeenCalled();
+  expect(progress).not.toHaveBeenCalled();
+});
+
+it('does not let a late progress rejection stop the new timer', async () => {
+  const progress = jest.fn();
+  const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+  controller.updateCallbacks({ onProgress: progress });
+  const first = mount();
+  first.target.getCurrentTime.mockRejectedValueOnce(new Error('disposed'));
+  first.events.onReady({ target: first.target });
+  jest.advanceTimersByTime(1000);
+  const next = mount();
+  next.events.onReady({ target: next.target });
+  await jest.advanceTimersByTimeAsync(1000);
+  expect(progress).toHaveBeenCalledWith({
+    currentTime: 15,
+    duration: 60,
+    percentage: 25,
+    loadedFraction: 0.5,
+  });
+  expect(error).not.toHaveBeenCalled();
+});
+
+it('ignores old mute results and keeps the new in-flight poll locked', async () => {
+  const onMuteChange = jest.fn();
+  controller.updateCallbacks({ onMuteChange });
+  const old = mount();
+  old.target.isMuted.mockResolvedValueOnce(true);
+  controller.setMutedTrackingEnabled(true);
+  const current = mount();
+  let resolve!: (muted: boolean) => void;
+  current.target.isMuted.mockReturnValueOnce(
+    new Promise<boolean>((done) => {
+      resolve = done;
+    }),
+  );
+  controller.setMutedTrackingEnabled(true);
+  await jest.advanceTimersByTimeAsync(250);
+  expect(onMuteChange).not.toHaveBeenCalled();
+  expect(current.target.isMuted).toHaveBeenCalledTimes(1);
+  resolve(false);
+  await Promise.resolve();
+  expect(onMuteChange).toHaveBeenCalledWith(false);
+});
