@@ -1,6 +1,6 @@
 import { ERROR_CODES } from './constants';
 import { type PlayerEvents, PlayerState, type YoutubePlayerConfig } from './types';
-import type { YouTubePlayer } from './types/iframe';
+import type { PlayerEvent, YouTubePlayer } from './types/iframe';
 import { validateVideoId } from './utils';
 
 type PlayerConfig = Omit<YoutubePlayerConfig, 'source'> & {
@@ -92,8 +92,6 @@ class WebYoutubePlayerController {
       this.destroy();
     }
     this.desiredMuted = Boolean(config.playerVars?.muted);
-    this.lastKnownMuted = null;
-    this.stopMutedTracking();
 
     this.player = new window.YT.Player(containerId, {
       width: '100%',
@@ -112,10 +110,7 @@ class WebYoutubePlayerController {
         enablejsapi: 1,
       },
       events: {
-        onReady: (event) => {
-          if (event.target !== this.player) {
-            return;
-          }
+        onReady: this.forCurrentPlayer((event) => {
           const { playerInfo } = event.target;
           const readyMuted =
             typeof playerInfo.muted === 'boolean' ? playerInfo.muted : this.desiredMuted;
@@ -134,41 +129,33 @@ class WebYoutubePlayerController {
           });
 
           // A listener can synchronously destroy or replace the iframe.
-          if (event.target !== this.player) {
+          if (!this.isCurrentPlayer(event.target)) {
             return;
           }
           this.updateMutedState(readyMuted, true);
-          if (event.target !== this.player) {
+          if (!this.isCurrentPlayer(event.target)) {
             return;
           }
           this.applyDesiredMutedState();
           this.startProgressTracking();
           this.startMutedTracking();
-        },
-        onStateChange: (event) => {
-          if (event.target !== this.player) {
-            return;
+        }),
+        onStateChange: this.forCurrentPlayer((event) => {
+          const { target, data: state } = event;
+          const muted = target.playerInfo?.muted;
+          if (typeof muted === 'boolean') {
+            this.updateMutedState(muted, true);
+            if (!this.isCurrentPlayer(target)) {
+              return;
+            }
           }
-          const state = event.data;
-          const mutedState = event.target?.playerInfo?.muted;
 
-          if (typeof mutedState === 'boolean') {
-            this.updateMutedState(mutedState, true);
-          }
-
-          if (event.target !== this.player) {
-            return;
-          }
           this.callbacks.onStateChange?.(state);
-
-          if (event.target === this.player) {
+          if (this.isCurrentPlayer(target)) {
             this.handleStateChange(state);
           }
-        },
-        onError: (event) => {
-          if (event.target !== this.player) {
-            return;
-          }
+        }),
+        onError: this.forCurrentPlayer((event) => {
           console.error('YouTube player error:', event.data);
           const errorCode = event.data;
 
@@ -184,60 +171,46 @@ class WebYoutubePlayerController {
             code: 1004,
             message: 'UNKNOWN_ERROR',
           });
-        },
-        onPlaybackQualityChange: (event) => {
-          if (event.target !== this.player) {
-            return;
-          }
+        }),
+        onPlaybackQualityChange: this.forCurrentPlayer((event) => {
           this.callbacks.onPlaybackQualityChange?.(event.data);
-        },
-        onPlaybackRateChange: (event) => {
-          if (event.target !== this.player) {
-            return;
-          }
+        }),
+        onPlaybackRateChange: this.forCurrentPlayer((event) => {
           this.callbacks.onPlaybackRateChange?.(event.data);
-        },
-        onAutoplayBlocked: (event) => {
-          if (event.target !== this.player) {
-            return;
-          }
+        }),
+        onAutoplayBlocked: this.forCurrentPlayer(() => {
           this.callbacks.onAutoplayBlocked?.();
-        },
+        }),
       },
     });
   }
 
-  private handleStateChange(state: number): void {
-    if (state === PlayerState.ENDED) {
-      this.stopProgressTracking();
-      this.sendProgress();
-      return;
-    }
+  private isCurrentPlayer(player: YouTubePlayer): boolean {
+    return player === this.player;
+  }
 
+  private forCurrentPlayer<T>(handle: (event: PlayerEvent<T>) => void) {
+    return (event: PlayerEvent<T>) => {
+      if (this.isCurrentPlayer(event.target)) {
+        handle(event);
+      }
+    };
+  }
+
+  private handleStateChange(state: PlayerState): void {
     if (state === PlayerState.PLAYING) {
       this.applyDesiredMutedState();
+    }
+
+    if (state === PlayerState.PLAYING || state === PlayerState.BUFFERING) {
       this.startProgressTracking();
-      return;
-    }
-
-    if (state === PlayerState.PAUSED) {
-      this.stopProgressTracking();
-      this.sendProgress();
-      return;
-    }
-
-    if (state === PlayerState.BUFFERING) {
-      this.startProgressTracking();
-      return;
-    }
-
-    if (state === PlayerState.CUED) {
-      this.stopProgressTracking();
-      this.sendProgress();
       return;
     }
 
     this.stopProgressTracking();
+    if (state === PlayerState.ENDED || state === PlayerState.PAUSED || state === PlayerState.CUED) {
+      this.sendProgress();
+    }
   }
 
   startProgressTracking(): void {
@@ -270,15 +243,15 @@ class WebYoutubePlayerController {
 
     try {
       const currentTime = await player.getCurrentTime();
-      if (player !== this.player) {
+      if (!this.isCurrentPlayer(player)) {
         return;
       }
       const duration = await player.getDuration();
-      if (player !== this.player) {
+      if (!this.isCurrentPlayer(player)) {
         return;
       }
       const loadedFraction = await player.getVideoLoadedFraction();
-      if (player !== this.player) {
+      if (!this.isCurrentPlayer(player)) {
         return;
       }
 
@@ -289,7 +262,7 @@ class WebYoutubePlayerController {
         loadedFraction,
       });
     } catch (error) {
-      if (player !== this.player) {
+      if (!this.isCurrentPlayer(player)) {
         return;
       }
       console.error('Progress tracking error:', error);
@@ -475,7 +448,7 @@ class WebYoutubePlayerController {
 
     try {
       const muted = await player.isMuted();
-      if (player !== this.player || interval !== this.mutedTrackingInterval) {
+      if (!this.isCurrentPlayer(player) || interval !== this.mutedTrackingInterval) {
         return;
       }
       this.updateMutedState(Boolean(muted), true);

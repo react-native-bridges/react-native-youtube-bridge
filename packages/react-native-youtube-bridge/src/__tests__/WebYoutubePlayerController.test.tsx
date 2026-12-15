@@ -176,3 +176,46 @@ it('ignores old mute results and keeps the new in-flight poll locked', async () 
   await Promise.resolve();
   expect(onMuteChange).toHaveBeenCalledWith(false);
 });
+
+it.each([PlayerState.ENDED, PlayerState.PAUSED, PlayerState.CUED])(
+  'stops polling and reports final progress exactly once for state %s',
+  async (data) => {
+    const onProgress = jest.fn();
+    controller.updateCallbacks({ onProgress });
+    const { target, events } = mount();
+    events.onStateChange({ target, data: PlayerState.PLAYING });
+    events.onStateChange({ target, data });
+    await jest.advanceTimersByTimeAsync(2000);
+    expect(onProgress).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
+  },
+);
+
+it.each(['getDuration', 'getVideoLoadedFraction'] as const)(
+  'discards a pending %s result when the iframe changes',
+  async (method) => {
+    const onProgress = jest.fn();
+    controller.updateCallbacks({ onProgress });
+    const { target, events } = mount();
+    const pending = Promise.withResolvers<number>();
+    target[method].mockReturnValueOnce(pending.promise);
+    events.onStateChange({ target, data: PlayerState.PAUSED });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(target[method]).toHaveBeenCalledTimes(1);
+    const current = mount();
+    pending.resolve(1);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(onProgress).not.toHaveBeenCalled();
+    expect(current.target.getVideoLoadedFraction).not.toHaveBeenCalled();
+  },
+);
+
+it('does not report a state from the old player if a mute listener replaces it', () => {
+  const onStateChange = jest.fn();
+  controller.updateCallbacks({ onMuteChange: mount, onStateChange });
+  const { target, events } = mount();
+  events.onStateChange({ target, data: PlayerState.PLAYING });
+  expect(frameConstructor).toHaveBeenCalledTimes(2);
+  expect(onStateChange).not.toHaveBeenCalled();
+  expect(jest.getTimerCount()).toBe(0);
+});
