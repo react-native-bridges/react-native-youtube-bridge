@@ -1,5 +1,13 @@
 # @react-native-youtube-bridge/web
 
+## 2.2.4
+
+### Patch Changes
+
+- Updated dependencies [[`501c987`](https://github.com/react-native-bridges/react-native-youtube-bridge/commit/501c987feb21719fe458e5d4bd0fab15ab83a9f2)]:
+  - @react-native-youtube-bridge/core@2.2.4
+  - @react-native-youtube-bridge/react@2.1.9
+
 ## 2.2.3
 
 ### Patch Changes
