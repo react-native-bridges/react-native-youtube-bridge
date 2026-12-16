@@ -49,3 +49,39 @@ If the native WebView fails to load:
 - verify your hosted page is serving the correct player content
 - confirm the passed source URL and origin settings are correct
 - inspect whether native `webViewProps.source.headers` or hosting rules are interfering with page load
+
+## Video restarts after Suspense on iOS
+
+If a Suspense fallback hides an already visible `YoutubeView`, iOS may reload the WebView document when the view reappears. Even if the React player instance stays the same, the new iframe does not automatically restore the previous playback position.
+
+Keep `YoutubeView` outside the boundary that can suspend. For example, if only the comments need to load, wrap just the comments in `Suspense`.
+
+```tsx
+import { Suspense } from 'react';
+import { YoutubeView, useYouTubePlayer } from 'react-native-youtube-bridge';
+
+function VideoScreen() {
+  const player = useYouTubePlayer('AbZH7XWDW_k');
+
+  return (
+    <>
+      <YoutubeView player={player} />
+      <Suspense fallback={<Loading />}>
+        <VideoComments />
+      </Suspense>
+    </>
+  );
+}
+```
+
+If the player and comments must share a boundary, wrap a non-urgent update in [`startTransition`](https://react.dev/reference/react/Suspense#preventing-already-revealed-content-from-hiding) so React can keep the current content visible while the next page loads.
+
+```tsx
+import { startTransition } from 'react';
+
+startTransition(() => {
+  setCommentsPage(nextPage);
+});
+```
+
+This can prevent the fallback from hiding the player. It cannot restore the playback position after a reload.

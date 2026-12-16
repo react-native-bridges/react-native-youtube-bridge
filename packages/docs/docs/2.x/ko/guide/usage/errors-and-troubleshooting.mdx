@@ -47,3 +47,39 @@ inline HTML 모드에서 YouTube iframe 제한이 걸리면:
 - 호스팅한 페이지가 올바른 플레이어를 렌더링하는지 확인하고
 - 전달한 source URL과 origin 설정이 맞는지 확인하고
 - `webViewProps.source.headers`나 호스팅 규칙이 로드를 방해하지 않는지도 확인하세요.
+
+## iOS에서 Suspense 화면 전환 후 영상이 처음부터 재생될 때
+
+이미 화면에 표시된 `YoutubeView`가 Suspense의 로딩 화면에 가려졌다가 다시 나타나면 iOS에서 WebView 문서가 새로 로드될 수 있습니다. React의 플레이어 인스턴스가 그대로여도 새로 생성된 iframe은 이전 재생 위치를 자동으로 복원하지 않습니다.
+
+로딩 화면으로 전환될 수 있는 Suspense 경계 밖에 `YoutubeView`를 두세요. 예를 들어 댓글만 불러온다면 댓글 영역만 `Suspense`로 감쌉니다.
+
+```tsx
+import { Suspense } from 'react';
+import { YoutubeView, useYouTubePlayer } from 'react-native-youtube-bridge';
+
+function VideoScreen() {
+  const player = useYouTubePlayer('AbZH7XWDW_k');
+
+  return (
+    <>
+      <YoutubeView player={player} />
+      <Suspense fallback={<Loading />}>
+        <VideoComments />
+      </Suspense>
+    </>
+  );
+}
+```
+
+플레이어와 댓글이 같은 경계 안에 있어야 한다면, 댓글 페이지 변경처럼 즉시 반영할 필요가 없는 상태 업데이트를 [`startTransition`](https://react.dev/reference/react/Suspense#preventing-already-revealed-content-from-hiding)으로 감싸세요. React가 다음 페이지를 불러오는 동안 기존 화면을 유지할 수 있습니다.
+
+```tsx
+import { startTransition } from 'react';
+
+startTransition(() => {
+  setCommentsPage(nextPage);
+});
+```
+
+이 방법은 플레이어가 로딩 화면에 가려지는 것을 예방하는 데 도움이 됩니다. WebView가 이미 새로 로드된 뒤에는 `startTransition`으로 이전 재생 위치를 복원할 수 없습니다.
