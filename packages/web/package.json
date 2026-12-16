@@ -1,6 +1,6 @@
 {
   "name": "@react-native-youtube-bridge/web",
-  "version": "2.2.3",
+  "version": "2.2.4",
   "description": "Web implementation for react-native-youtube-bridge",
   "keywords": [
     "android",
