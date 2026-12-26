@@ -55,8 +55,8 @@
     "@react-native-youtube-bridge/core": "workspace:*"
   },
   "devDependencies": {
-    "@types/react": "~19.2.18",
-    "react": "19.2.3",
+    "@types/react": "~19.3.3",
+    "react": "19.3.0",
     "tsdown": "catalog:",
     "typescript": "catalog:"
   },

@@ -6,15 +6,17 @@ We want this community to be friendly and respectful to each other. Please follo
 
 ## Development workflow
 
-- The library package in the root directory.
-- An example app in the `example/` directory.
-
-To get started with the project, run `bun` in the root directory to install the required dependencies for each package:
+Use the Node.js version in `.nvmrc` and the pnpm version in the root `package.json`.
+From the repository root, install the workspace packages and the Expo example together.
 
 ```sh
-bun install
-cd example && bun install
+nvm install
+npm install --global "$(node -p "require('./package.json').packageManager")"
+pnpm install --frozen-lockfile
+pnpm build
 ```
+
+The standalone `web/` app uses the Bun version pinned in `web/package.json`. Run `bun install --frozen-lockfile` from that directory.
 
 The [example app](/example/) demonstrates usage of the library. You need to run it to test any changes you make.
 
@@ -25,19 +27,28 @@ You can use various commands from the root directory to work with the project.
 To start the packager:
 
 ```sh
-bun run example start
+pnpm run example start
 ```
 
 To run the example app on Android:
 
 ```sh
-bun run example android
+pnpm run example android
+```
+
+If you previously generated `example/ios` with Expo SDK 57, back up any native changes
+before upgrading. SDK 58 generates a scene delegate and an updated Info.plist for iOS 27.
+Run the following once from the repository root. The clean prebuild replaces the
+generated iOS directory, so reapply any customizations from your backup afterward.
+
+```sh
+pnpm --dir example exec expo prebuild --clean --platform ios
 ```
 
 To run the example app on iOS:
 
 ```sh
-bun run example ios
+pnpm run example ios
 ```
 
 To confirm that the app is running with the new architecture, you can check the Metro logs for a message like this:
@@ -51,26 +62,26 @@ Note the `"fabric":true` and `"concurrentRoot":true` properties.
 To run the example app on Web:
 
 ```sh
-bun run example web
+pnpm run example web
 ```
 
-Make sure your code passes TypeScript and ESLint. Run the following to verify:
+Make sure your code passes TypeScript and oxlint. Run the following to verify:
 
 ```sh
-bun run typecheck
-bun run lint
+pnpm run typecheck
+pnpm run lint
 ```
 
 To fix formatting errors, run the following:
 
 ```sh
-bun run lint --fix
+pnpm run format
 ```
 
 Remember to add tests for your change if possible. Run the unit tests by:
 
 ```sh
-bun run test
+pnpm run test
 ```
 
 ### Commit message convention
@@ -107,13 +118,13 @@ We use [changesets](https://github.com/changesets/changesets) to make it easier 
 
 The `package.json` file contains various scripts for common tasks:
 
-- `bun install`: setup project by installing dependencies.
-- `bun run typecheck`: type-check files with TypeScript.
-- `bun run lint`: lint files with ESLint.
-- `bun run test`: run unit tests with Jest.
-- `bun run example start`: start the Metro server for the example app.
-- `bun run example android`: run the example app on Android.
-- `bun run example ios`: run the example app on iOS.
+- `pnpm install`: setup project by installing dependencies.
+- `pnpm run typecheck`: type-check files with TypeScript.
+- `pnpm run lint`: lint files with oxlint.
+- `pnpm run test`: run unit tests with Jest.
+- `pnpm run example start`: start the Metro server for the example app.
+- `pnpm run example android`: run the example app on Android.
+- `pnpm run example ios`: run the example app on iOS.
 
 ### Sending a pull request
 

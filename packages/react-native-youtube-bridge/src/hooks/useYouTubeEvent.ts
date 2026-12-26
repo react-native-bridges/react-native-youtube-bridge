@@ -1,11 +1,11 @@
 import type { EventCallback, YoutubePlayerEvents } from '@react-native-youtube-bridge/core';
 import { useEffect, useRef, useState } from 'react';
 
-import type YoutubePlayer from '../modules/YoutubePlayer';
 import {
   INTERNAL_SET_MUTE_TRACKING,
   INTERNAL_SET_PROGRESS_INTERVAL,
 } from '../modules/YoutubePlayer';
+import type YoutubePlayer from '../modules/YoutubePlayer';
 
 const DEFAULT_PROGRESS_INTERVAL = 1000;
 

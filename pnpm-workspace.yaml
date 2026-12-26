@@ -2,18 +2,23 @@ packages:
   - packages/*
   - example
 catalog:
-  tsdown: '0.23.0'
-  typescript: '5.9.3'
-# Keep older dependency lines on patched releases accepted by their current parents.
+  tsdown: '0.23.10'
+  typescript: '6.0.3'
+# Keep a single YAML document for GitHub's dependency graph. engines.pnpm enforces the version.
+pmOnFail: ignore
 overrides:
-  'js-yaml@>=3.0.0 <3.15.2': '3.15.2'
-  'minimatch@>=3.0.0 <3.1.4': '3.1.4'
-  'brace-expansion@>=1.0.0 <1.1.21': '1.1.21'
-  'picomatch@>=2.0.0 <2.3.2': '2.3.2'
-  'vite>esbuild@>=0.27.3 <0.28.1': '0.28.1'
+  # Use Jest 30 with the RN preset to avoid its legacy glob 7 dependency.
+  '@react-native/jest-preset@0.88.2>babel-jest': 30.5.2
+  # Remove each override when its parent accepts glob >=14.0.6 or minimatch >=11.0.8.
+  '@jest/reporters>glob@^13': ^14.0.6
+  'jest-config>glob@^13': ^14.0.6
+  'jest-runtime>glob@^13': ^14.0.6
+  'react-native-builder-bob>glob@^13': ^14.0.6
+  'test-exclude>glob@^10': ^14.0.6
+  'test-exclude>minimatch@^10': ^11.0.8
+  '@expo/fingerprint>minimatch@^10': ^11.0.8
 allowBuilds:
   '@evilmartians/lefthook': true
   '@parcel/watcher': true
   '@swc/core': true
-  esbuild: true
   unrs-resolver: true

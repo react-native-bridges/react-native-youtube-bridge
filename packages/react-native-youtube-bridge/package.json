@@ -65,20 +65,20 @@
     "@react-native-youtube-bridge/react": "workspace:*"
   },
   "devDependencies": {
-    "@react-native/babel-preset": "0.86.3",
-    "@react-native/jest-preset": "0.86.3",
-    "@types/react": "~19.2.18",
-    "del-cli": "^7.0.0",
-    "react": "19.2.3",
-    "react-native": "0.86.3",
-    "react-native-builder-bob": "^0.43.1",
-    "react-native-webview": "13.16.1",
+    "@react-native/babel-preset": "0.88.2",
+    "@react-native/jest-preset": "0.88.2",
+    "@types/react": "~19.3.3",
+    "del-cli": "^8.0.1",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-builder-bob": "^0.44.1",
+    "react-native-webview": "14.0.1",
     "typescript": "catalog:"
   },
   "peerDependencies": {
-    "react": ">=16.8.0",
-    "react-native": ">=0.60.0",
-    "react-native-webview": ">=11.0.0"
+    "react": ">=19.0.0",
+    "react-native": ">=0.78.0",
+    "react-native-webview": ">=13.13.5"
   },
   "jest": {
     "modulePathIgnorePatterns": [

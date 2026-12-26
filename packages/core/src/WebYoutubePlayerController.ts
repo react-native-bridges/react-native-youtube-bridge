@@ -11,11 +11,11 @@ const MUTED_TRACKING_INTERVAL_MS = 250;
 
 class WebYoutubePlayerController {
   private player: YouTubePlayer | null = null;
-  private progressInterval: NodeJS.Timeout | null = null;
+  private progressInterval: ReturnType<typeof setInterval> | null = null;
   private callbacks: PlayerEvents = {};
   private progressIntervalMs = 1000;
-  private seekTimeout: NodeJS.Timeout | null = null;
-  private mutedTrackingInterval: NodeJS.Timeout | null = null;
+  private seekTimeout: ReturnType<typeof setTimeout> | null = null;
+  private mutedTrackingInterval: ReturnType<typeof setInterval> | null = null;
   private isMutedSyncing = false;
   private lastKnownMuted: boolean | null = null;
   private mutedTrackingEnabled = false;
