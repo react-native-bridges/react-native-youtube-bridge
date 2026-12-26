@@ -8,6 +8,7 @@ import type {
 import type WebviewYoutubePlayerController from './WebviewYoutubePlayerController';
 
 export const INTERNAL_SET_CONTROLLER_INSTANCE = Symbol('setControllerInstance');
+export const INTERNAL_DETACH_CONTROLLER = Symbol('detachController');
 export const INTERNAL_UPDATE_PROGRESS_INTERVAL = Symbol('updateProgressInterval');
 export const INTERNAL_SET_PROGRESS_INTERVAL = Symbol('setProgressInterval');
 export const INTERNAL_SET_MUTE_TRACKING = Symbol('setMuteTracking');
@@ -53,6 +54,12 @@ class YoutubePlayer {
   ): void {
     this.controller = controller;
     this.controller?.setMutedTrackingEnabled(this.muteChangeSubscriptionCount > 0);
+  }
+
+  [INTERNAL_DETACH_CONTROLLER](controller: WebviewYoutubePlayerController): void {
+    if (this.controller === controller) {
+      this.controller = null;
+    }
   }
 
   [INTERNAL_SET_PROGRESS_INTERVAL](interval: number): void {

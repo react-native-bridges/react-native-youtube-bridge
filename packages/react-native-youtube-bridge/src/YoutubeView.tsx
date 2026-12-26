@@ -1,5 +1,5 @@
 import { type MessageData, MATCH_URL_YOUTUBE } from '@react-native-youtube-bridge/core';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { type DataDetectorTypes, Dimensions, StyleSheet, Linking } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
@@ -7,6 +7,7 @@ import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTyp
 import useCreateLocalPlayerHtml from './hooks/useCreateLocalPlayerHtml';
 import WebviewYoutubePlayerController from './modules/WebviewYoutubePlayerController';
 import {
+  INTERNAL_DETACH_CONTROLLER,
   INTERNAL_SET_CONTROLLER_INSTANCE,
   INTERNAL_UPDATE_PROGRESS_INTERVAL,
 } from './modules/YoutubePlayer';
@@ -16,7 +17,12 @@ import YoutubeViewWrapper from './YoutubeViewWrapper';
 
 const { width: screenWidth } = Dimensions.get('window');
 
-function YoutubeView({
+function YoutubeView(props: YoutubeViewProps) {
+  // A new video must not inherit the previous document's controller or ready events.
+  return <NativePlayerView key={props.player.getVideoId()} {...props} />;
+}
+
+function NativePlayerView({
   player,
   webViewUrl: webViewBaseUrl,
   width = screenWidth,
@@ -29,8 +35,6 @@ function YoutubeView({
   const webViewRef = useRef<WebView>(null);
   const playerRef = useRef<WebviewYoutubePlayerController>(null);
   const attachedPlayerRef = useRef<typeof player | null>(null);
-
-  const [isReady, setIsReady] = useState(false);
 
   const dataDetectorTypes = useMemo(() => ['none'] as DataDetectorTypes[], []);
 
@@ -76,7 +80,12 @@ function YoutubeView({
         return true;
       }
 
-      if (!playerRef.current || attachedPlayerRef.current !== player) {
+      if (playerRef.current && attachedPlayerRef.current !== player) {
+        attachedPlayerRef.current?.[INTERNAL_DETACH_CONTROLLER](playerRef.current);
+        playerRef.current = null;
+      }
+
+      if (!playerRef.current) {
         playerRef.current = WebviewYoutubePlayerController.createInstance(webViewRef);
       }
 
@@ -119,7 +128,6 @@ function YoutubeView({
             return;
           }
 
-          setIsReady(true);
           player.emit(data.type, data.playerInfo);
           return;
         }
@@ -177,21 +185,17 @@ function YoutubeView({
     return true;
   }, []);
 
-  useEffect(() => {
-    if (isReady) {
+  useLayoutEffect(() => {
+    // A new player for the same video may reuse the page without another ready event.
+    if (playerRef.current) {
       attachController();
     }
-
-    return () => {
-      if (isReady) {
-        setIsReady(false);
-      }
-    };
-  }, [attachController, isReady]);
+  }, [attachController]);
 
   useEffect(() => {
     return () => {
       if (playerRef.current) {
+        attachedPlayerRef.current?.[INTERNAL_DETACH_CONTROLLER](playerRef.current);
         playerRef.current = null;
       }
       attachedPlayerRef.current = null;
