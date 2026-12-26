@@ -150,6 +150,23 @@ it('binds a replacement player with the same video and options without another r
   expect(commands()).toEqual([{ command: 'seekTo', args: [90, true] }]);
 });
 
+it('transfers control only to the latest player when reusing the same video', async () => {
+  const first = new YoutubePlayer('AbZH7XWDW_k');
+  const second = new YoutubePlayer(first.getVideoId());
+  const third = new YoutubePlayer(first.getVideoId());
+  await render(first);
+  await message(ready);
+  await render(second);
+  await render(third);
+  mockInjectJavaScript.mockClear();
+
+  first.pause();
+  second.stop();
+  third.play();
+
+  expect(commands()).toEqual([{ command: 'play', args: [] }]);
+});
+
 it('initializes a replacement video document before its ready callback', async () => {
   await render(new YoutubePlayer('AbZH7XWDW_k'));
   await message(ready);
@@ -162,10 +179,10 @@ it('initializes a replacement video document before its ready callback', async (
     result = replacement.getCurrentTime();
   });
   await render(replacement, onReady);
-  const pendingResult = replacement.getCurrentTime();
-  const pendingCommand = commands().find(({ command }) => command === 'getCurrentTime')!;
-  // Commands sent before the replacement document is ready may reach the old document.
   mockInjectJavaScript.mockClear();
+  replacement.seekTo(37);
+  expect(replacement.getCurrentTime()).toBeUndefined();
+  expect(commands()).toEqual([]);
 
   await message(ready);
 
@@ -176,16 +193,60 @@ it('initializes a replacement video document before its ready callback', async (
   expect(commands()).toContainEqual({ command: 'seekTo', args: [60, true] });
   expect(result).toBeInstanceOf(Promise);
   const command = commands().find(({ command }) => command === 'getCurrentTime')!;
-  expect(command.id).not.toBe(pendingCommand.id);
-  await message({ type: 'commandResult', id: pendingCommand.id, result: 30 });
   await message({ type: 'commandResult', id: command.id, result: 60 });
-  await expect(pendingResult).resolves.toBe(30);
   await expect(result).resolves.toBe(60);
   const commandsAfterReady = commands();
   onReady.mockImplementation(() => {});
   await message(ready);
   expect(onReady).toHaveBeenCalledTimes(2);
   expect(commands()).toEqual(commandsAfterReady);
+});
+
+it('ignores a late ready from the previous video and detaches its player', async () => {
+  const first = new YoutubePlayer('AbZH7XWDW_k');
+  await render(first);
+  await message(ready);
+  const previousMessage = mockOnMessage;
+  const next = new YoutubePlayer('jNQXAC9IVRw');
+  const onReady = jest.fn();
+  mockInjectJavaScript.mockClear();
+  await render(next, onReady);
+  expect(commands()).toEqual([
+    { command: 'updateProgressInterval', args: [0] },
+    { command: 'setMutedTrackingEnabled', args: [false] },
+  ]);
+  mockInjectJavaScript.mockClear();
+
+  await act(async () => {
+    previousMessage({ nativeEvent: { data: JSON.stringify(ready) } } as WebViewMessageEvent);
+  });
+  first.seekTo(37);
+  next.play();
+  expect(commands()).toEqual([]);
+  expect(onReady).not.toHaveBeenCalled();
+
+  await message(ready);
+  expect(onReady).toHaveBeenCalledTimes(1);
+  mockInjectJavaScript.mockClear();
+  first.pause();
+  next.play();
+  expect(commands()).toEqual([{ command: 'play', args: [] }]);
+});
+
+it('waits for a fresh ready when switching back to a previously attached player', async () => {
+  const first = new YoutubePlayer('AbZH7XWDW_k');
+  await render(first);
+  await message(ready);
+  await render(new YoutubePlayer('jNQXAC9IVRw'));
+  await message(ready);
+  await render(first);
+  mockInjectJavaScript.mockClear();
+  first.play();
+  expect(commands()).toEqual([]);
+
+  await message(ready);
+  first.play();
+  expect(commands()).toContainEqual({ command: 'play', args: [] });
 });
 
 it('preserves both getters when ready arrives twice before effects flush', async () => {

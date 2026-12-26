@@ -143,8 +143,10 @@ describe('native Suspense reconnection', () => {
 
     await drawPlayer(first);
     await act(sendReady);
+    const pending = first.getCurrentTime();
     await drawPlayer(next);
-    const pending = next.getCurrentTime();
+    expect(next.isReady()).toBe(false);
+    expect(next.getCurrentTime()).toBeUndefined();
     await act(() =>
       mockLoadStart({ nativeEvent: { url: 'https://example.com/player', loading: true } }),
     );

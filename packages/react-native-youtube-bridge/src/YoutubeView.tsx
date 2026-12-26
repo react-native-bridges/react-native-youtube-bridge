@@ -28,7 +28,11 @@ const notifyDocumentStart = `window.ReactNativeWebView.postMessage('${documentSt
 
 function YoutubeView(props: YoutubeViewProps) {
   // Replacing the player does not necessarily reload the WebView document.
-  const key = JSON.stringify([props.useInlineHtml ?? true, props.webViewUrl]);
+  const key = JSON.stringify([
+    props.player.getVideoId(),
+    props.useInlineHtml ?? true,
+    props.webViewUrl,
+  ]);
   return <NativePlayerView key={key} {...props} />;
 }
 
