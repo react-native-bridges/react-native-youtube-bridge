@@ -85,7 +85,6 @@ const ready: boolean = player.isReady();
 const time: Promise<number | null> | undefined = player.getCurrentTime();
 // @ts-expect-error A detached or timed-out native query can resolve to null.
 const guaranteedTime: Promise<number> | undefined = player.getCurrentTime();
-void [ready, time, guaranteedTime, validateVideoId, useYouTubeVideoId, YoutubePlayer, YoutubeView];
 `,
   );
   writeFileSync(
@@ -111,7 +110,6 @@ void [ready, time, guaranteedTime, validateVideoId, useYouTubeVideoId, YoutubePl
     `
 import { YoutubePlayer } from '@react-native-youtube-bridge/web';
 const Component: () => import('react').JSX.Element = YoutubePlayer;
-void Component;
 // @ts-expect-error The player component does not accept arbitrary arguments.
 YoutubePlayer({ unexpected: true });
 `,
