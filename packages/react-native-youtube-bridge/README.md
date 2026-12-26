@@ -48,8 +48,10 @@ Full documentation is available at: <https://react-native-youtube-bridge-docs.pa
 
 ### Installation
 
+Version 3.x requires React 19.0.0+, React Native 0.78.0+, and react-native-webview 13.13.5+. For older projects, use `react-native-youtube-bridge@2`.
+
 ```bash
-npm install react-native-youtube-bridge
+npm install react-native-youtube-bridge react-native-webview
 ```
 
 ### Basic Usage

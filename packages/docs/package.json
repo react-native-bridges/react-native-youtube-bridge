@@ -10,12 +10,12 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@rspress/core": "^2.0.21",
-    "@shikijs/transformers": "^4.4.3",
-    "@types/node": "^24.13.4",
-    "@types/react": "~19.2.18",
-    "react": "19.2.8",
-    "react-dom": "19.2.8",
+    "@rspress/core": "^2.2.0",
+    "@shikijs/transformers": "^4.6.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "~19.3.3",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
     "typescript": "catalog:"
   }
 }

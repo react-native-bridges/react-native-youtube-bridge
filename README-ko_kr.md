@@ -51,8 +51,10 @@ React Native에서 YouTube 플레이어를 사용하려면 YouTube IFrame API, W
 
 ### 설치
 
+3.x는 React 19.0.0 이상, React Native 0.78.0 이상, react-native-webview 13.13.5 이상이 필요합니다. 이전 환경에서는 `react-native-youtube-bridge@2`를 사용하세요.
+
 ```bash
-npm install react-native-youtube-bridge
+npm install react-native-youtube-bridge react-native-webview
 ```
 
 ### 기본 사용법

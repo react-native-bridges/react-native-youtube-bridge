@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "dist",
+    "types": ["vite/client"],
     "jsx": "react-jsx",
     "rootDir": "src"
   },

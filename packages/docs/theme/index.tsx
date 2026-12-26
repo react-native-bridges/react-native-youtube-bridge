@@ -6,7 +6,7 @@ import {
   NotFoundLayout as BasicNotFoundLayout,
   getCustomMDXComponent as basicGetCustomMDXComponent,
 } from '@rspress/core/theme-original';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 
 const GUIDE_SECTION_NAMES = new Set(['getting-started', 'usage']);
 
@@ -37,7 +37,6 @@ function getGuideRedirectPath(pathname: string) {
 function HomeLayout() {
   const version = useVersion();
   const { pre: PreWithCodeButtonGroup, code: Code } = basicGetCustomMDXComponent();
-  const copyElementRef = useRef<HTMLDivElement>(null);
 
   return (
     <BasicHomeLayout
@@ -46,12 +45,7 @@ function HomeLayout() {
           className="rspress-doc custom-code"
           style={{ minHeight: 'auto', width: '100%', maxWidth: 500 }}
         >
-          <PreWithCodeButtonGroup
-            containerElementClassName="language-bash"
-            codeButtonGroupProps={{
-              copyElementRef,
-            }}
-          >
+          <PreWithCodeButtonGroup containerElementClassName="language-bash">
             <Code
               className="language-bash"
               style={{

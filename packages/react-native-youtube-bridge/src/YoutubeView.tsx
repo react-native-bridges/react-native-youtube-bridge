@@ -1,6 +1,6 @@
 import { type MessageData, MATCH_URL_YOUTUBE } from '@react-native-youtube-bridge/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type DataDetectorTypes, Dimensions, StyleSheet, Linking } from 'react-native';
+import { Dimensions, StyleSheet, Linking } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 
@@ -15,6 +15,7 @@ import { getYoutubeWebViewUrl } from './utils/youtube';
 import YoutubeViewWrapper from './YoutubeViewWrapper';
 
 const { width: screenWidth } = Dimensions.get('window');
+const dataDetectorTypes: 'none'[] = ['none'];
 
 function YoutubeView({
   player,
@@ -27,12 +28,10 @@ function YoutubeView({
   webViewProps,
 }: YoutubeViewProps) {
   const webViewRef = useRef<WebView>(null);
-  const playerRef = useRef<WebviewYoutubePlayerController>(null);
+  const playerRef = useRef<WebviewYoutubePlayerController | null>(null);
   const attachedPlayerRef = useRef<typeof player | null>(null);
 
   const [isReady, setIsReady] = useState(false);
-
-  const dataDetectorTypes = useMemo(() => ['none'] as DataDetectorTypes[], []);
 
   const { videoId, playerVars } = useMemo(() => {
     return { videoId: player.getVideoId(), playerVars: player.getOptions() || {} };
@@ -201,7 +200,7 @@ function YoutubeView({
 
   return (
     <YoutubeViewWrapper width={width} height={height} style={style}>
-      <WebView
+      <WebView<unknown>
         domStorageEnabled
         allowsFullscreenVideo
         allowsInlineMediaPlayback
