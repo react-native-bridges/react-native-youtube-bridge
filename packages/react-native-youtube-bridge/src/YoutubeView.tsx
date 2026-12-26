@@ -1,26 +1,39 @@
-import { type MessageData, MATCH_URL_YOUTUBE } from '@react-native-youtube-bridge/core';
+import {
+  type MessageData,
+  type PlayerInfo,
+  MATCH_URL_YOUTUBE,
+} from '@react-native-youtube-bridge/core';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { Dimensions, StyleSheet, Linking } from 'react-native';
+import { Dimensions, Platform, StyleSheet, Linking } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 
 import useCreateLocalPlayerHtml from './hooks/useCreateLocalPlayerHtml';
 import WebviewYoutubePlayerController from './modules/WebviewYoutubePlayerController';
 import {
-  INTERNAL_DETACH_CONTROLLER,
-  INTERNAL_SET_CONTROLLER_INSTANCE,
-  INTERNAL_UPDATE_PROGRESS_INTERVAL,
+  INTERNAL_CONTROLLER_READY,
+  INTERNAL_SUSPEND_CONTROLLER,
+  INTERNAL_FORGET_CONTROLLER,
 } from './modules/YoutubePlayer';
 import type { YoutubeViewProps } from './types/youtube';
+import { DEFAULT_PROGRESS_INTERVAL } from './utils/constants';
 import { getYoutubeWebViewUrl } from './utils/youtube';
 import YoutubeViewWrapper from './YoutubeViewWrapper';
 
 const { width: screenWidth } = Dimensions.get('window');
 const dataDetectorTypes: 'none'[] = ['none'];
+// Android also emits onLoadStart for history updates. Only onPageStarted runs this script.
+const documentStart = 'youtube-bridge:document-start';
+const notifyDocumentStart = `window.ReactNativeWebView.postMessage('${documentStart}');`;
 
 function YoutubeView(props: YoutubeViewProps) {
-  // A new video must not inherit the previous document's controller or ready events.
-  return <NativePlayerView key={props.player.getVideoId()} {...props} />;
+  // Replacing the player does not necessarily reload the WebView document.
+  const key = JSON.stringify([
+    props.player.getVideoId(),
+    props.useInlineHtml ?? true,
+    props.webViewUrl,
+  ]);
+  return <NativePlayerView key={key} {...props} />;
 }
 
 function NativePlayerView({
@@ -34,8 +47,8 @@ function NativePlayerView({
   webViewProps,
 }: YoutubeViewProps) {
   const webViewRef = useRef<WebView>(null);
-  const playerRef = useRef<WebviewYoutubePlayerController | null>(null);
-  const attachedPlayerRef = useRef<typeof player | null>(null);
+
+  const visiblePlayer = useRef<YoutubeViewProps['player'] | null>(null);
 
   const { videoId, playerVars } = useMemo(() => {
     return { videoId: player.getVideoId(), playerVars: player.getOptions() || {} };
@@ -63,46 +76,74 @@ function NativePlayerView({
     // oxlint-disable-next-line eslint-plugin-react-hooks/exhaustive-deps
   }, [useInlineHtml, createPlayerHTML, webViewBaseUrl, webViewUrl]);
 
-  const initializedReadySourceRef = useRef<typeof webViewSource>(undefined);
+  const binding = useRef<{
+    owner: YoutubeViewProps['player'];
+    controller: WebviewYoutubePlayerController;
+  } | null>(null);
+  const readySource = useRef<typeof webViewSource>(undefined);
+  const pendingReady = useRef<{ source: typeof webViewSource; info: PlayerInfo } | null>(null);
 
-  const attachController = useCallback(
-    (fromReady = false) => {
+  const resetPage = useCallback(() => {
+    const current = binding.current;
+    if (current) {
+      current.owner[INTERNAL_FORGET_CONTROLLER](current.controller);
+      binding.current = null;
+    }
+    pendingReady.current = null;
+    readySource.current = undefined;
+  }, []);
+
+  const attach = useCallback(
+    (info?: PlayerInfo) => {
       if (!webViewRef.current) {
-        return false;
+        return;
       }
 
-      if (
-        playerRef.current &&
-        attachedPlayerRef.current === player &&
-        (!fromReady || initializedReadySourceRef.current === webViewSource)
-      ) {
-        return true;
+      let page = binding.current;
+      if (!page || page.owner !== player) {
+        page?.owner[INTERNAL_FORGET_CONTROLLER](page.controller);
+        page = {
+          owner: player,
+          controller: WebviewYoutubePlayerController.createInstance(webViewRef),
+        };
+        binding.current = page;
       }
 
-      if (playerRef.current && attachedPlayerRef.current !== player) {
-        attachedPlayerRef.current?.[INTERNAL_DETACH_CONTROLLER](playerRef.current);
-        playerRef.current = null;
+      // Repeated ready messages still notify listeners without restarting tracking.
+      if (info && readySource.current === webViewSource && player.isReady()) {
+        player.emit('ready', info);
+        return;
       }
-
-      if (!playerRef.current) {
-        playerRef.current = WebviewYoutubePlayerController.createInstance(webViewRef);
+      if (info) {
+        readySource.current = webViewSource;
       }
-
-      player[INTERNAL_SET_CONTROLLER_INSTANCE](playerRef.current);
-      player[INTERNAL_UPDATE_PROGRESS_INTERVAL]();
-      attachedPlayerRef.current = player;
-
-      if (fromReady) {
-        initializedReadySourceRef.current = webViewSource;
-      }
-
-      return true;
+      player[INTERNAL_CONTROLLER_READY](
+        page.controller,
+        info,
+        !info && !useInlineHtml ? DEFAULT_PROGRESS_INTERVAL : undefined,
+      );
     },
-    [player, webViewSource],
+    [player, useInlineHtml, webViewSource],
   );
+
+  // Unlike layout effects, passive effects stay mounted while Suspense hides the page.
+  useEffect(() => resetPage, [resetPage]);
+
+  const beforeLoad = webViewProps?.injectedJavaScriptBeforeContentLoaded;
+  // Preserve the WebView wrapper's directive prologue and this binding for caller code.
+  const androidBeforeLoad = beforeLoad
+    ? `${notifyDocumentStart}\n(function() {\n${beforeLoad};\n})();`
+    : notifyDocumentStart;
 
   const handleMessage = useCallback(
     (event: WebViewMessageEvent) => {
+      if (visiblePlayer.current && visiblePlayer.current !== player) {
+        return;
+      }
+      if (Platform.OS === 'android' && event.nativeEvent.data === documentStart) {
+        resetPage();
+        return;
+      }
       try {
         const data = JSON.parse(event.nativeEvent.data) as MessageData | undefined | null;
 
@@ -110,24 +151,20 @@ function NativePlayerView({
           return;
         }
 
-        if (data.type === 'commandResult') {
-          const pendingCommands = playerRef.current?.getPendingCommands();
-
-          const resolver = pendingCommands?.get(data.id);
-
-          if (resolver) {
-            resolver(data.result);
-            pendingCommands?.delete(data.id);
+        if (!visiblePlayer.current && data.type !== 'error') {
+          if (data.type === 'ready') {
+            pendingReady.current = { source: webViewSource, info: data.playerInfo };
           }
           return;
         }
 
-        if (data.type === 'ready') {
-          if (!attachController(true)) {
-            return;
-          }
+        if (data.type === 'commandResult') {
+          binding.current?.controller.resolveCommand(data.id, data.result);
+          return;
+        }
 
-          player.emit(data.type, data.playerInfo);
+        if (data.type === 'ready') {
+          attach(data.playerInfo);
           return;
         }
 
@@ -137,6 +174,9 @@ function NativePlayerView({
         }
 
         if (data.type === 'error') {
+          if (typeof data.id === 'string') {
+            binding.current?.controller.resolveCommand(data.id, null);
+          }
           player.emit(data.type, data.error);
           return;
         }
@@ -172,7 +212,7 @@ function NativePlayerView({
         player.emit('error', { code: 1000, message: 'FAILED_TO_PARSE_WEBVIEW_MESSAGE' });
       }
     },
-    [attachController, player],
+    [attach, player, resetPage, webViewSource],
   );
 
   const handleShouldStartLoadWithRequest = useCallback((request: ShouldStartLoadRequest) => {
@@ -185,22 +225,24 @@ function NativePlayerView({
   }, []);
 
   useLayoutEffect(() => {
-    // A new player for the same video may reuse the page without another ready event.
-    if (playerRef.current) {
-      attachController();
+    visiblePlayer.current = player;
+    // Suspense can preserve the page without sending a second ready message.
+    if (pendingReady.current && pendingReady.current.source !== webViewSource) {
+      resetPage();
     }
-  }, [attachController]);
-
-  useEffect(() => {
+    if (binding.current || pendingReady.current) {
+      const info = pendingReady.current?.info;
+      pendingReady.current = null;
+      attach(info);
+    }
     return () => {
-      if (playerRef.current) {
-        attachedPlayerRef.current?.[INTERNAL_DETACH_CONTROLLER](playerRef.current);
-        playerRef.current = null;
+      visiblePlayer.current = null;
+      const current = binding.current;
+      if (current) {
+        current.owner[INTERNAL_SUSPEND_CONTROLLER](current.controller);
       }
-      attachedPlayerRef.current = null;
-      initializedReadySourceRef.current = undefined;
     };
-  }, []);
+  }, [attach, player, resetPage, webViewSource]);
 
   return (
     <YoutubeViewWrapper width={width} height={height} style={style}>
@@ -223,7 +265,17 @@ function NativePlayerView({
         javaScriptEnabled
         source={webViewSource}
         onMessage={handleMessage}
+        injectedJavaScriptBeforeContentLoaded={
+          Platform.OS === 'android' ? androidBeforeLoad : beforeLoad
+        }
+        onLoadStart={(event) => {
+          if (Platform.OS !== 'android') {
+            resetPage();
+          }
+          webViewProps?.onLoadStart?.(event);
+        }}
         onError={(error) => {
+          resetPage();
           if (__DEV__) {
             console.error('WebView error:', error);
           }

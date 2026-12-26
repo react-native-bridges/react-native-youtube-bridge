@@ -211,6 +211,11 @@ it('ignores a late ready from the previous video and detaches its player', async
   const onReady = jest.fn();
   mockInjectJavaScript.mockClear();
   await render(next, onReady);
+  expect(commands()).toEqual([
+    { command: 'updateProgressInterval', args: [0] },
+    { command: 'setMutedTrackingEnabled', args: [false] },
+  ]);
+  mockInjectJavaScript.mockClear();
 
   await act(async () => {
     previousMessage({ nativeEvent: { data: JSON.stringify(ready) } } as WebViewMessageEvent);

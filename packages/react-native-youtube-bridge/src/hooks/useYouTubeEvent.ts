@@ -6,8 +6,7 @@ import {
   INTERNAL_SET_PROGRESS_INTERVAL,
 } from '../modules/YoutubePlayer';
 import type YoutubePlayer from '../modules/YoutubePlayer';
-
-const DEFAULT_PROGRESS_INTERVAL = 1000;
+import { DEFAULT_PROGRESS_INTERVAL } from '../utils/constants';
 
 /**
  * @param player - The Youtube player instance.

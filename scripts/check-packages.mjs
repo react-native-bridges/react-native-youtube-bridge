@@ -80,7 +80,11 @@ import { useYouTubeVideoId } from '@react-native-youtube-bridge/react';
 import { YoutubePlayer } from '@react-native-youtube-bridge/web';
 import { YoutubeView, useYouTubePlayer } from 'react-native-youtube-bridge';
 const source: YoutubeSource = { videoId: 'AbZH7XWDW_k' };
-void [source, validateVideoId, useYouTubeVideoId, YoutubePlayer, YoutubeView, useYouTubePlayer];
+const player = useYouTubePlayer(source);
+const ready: boolean = player.isReady();
+const time: Promise<number | null> | undefined = player.getCurrentTime();
+// @ts-expect-error A detached or timed-out native query can resolve to null.
+const guaranteedTime: Promise<number> | undefined = player.getCurrentTime();
 `,
   );
   writeFileSync(
@@ -106,7 +110,6 @@ void [source, validateVideoId, useYouTubeVideoId, YoutubePlayer, YoutubeView, us
     `
 import { YoutubePlayer } from '@react-native-youtube-bridge/web';
 const Component: () => import('react').JSX.Element = YoutubePlayer;
-void Component;
 // @ts-expect-error The player component does not accept arbitrary arguments.
 YoutubePlayer({ unexpected: true });
 `,

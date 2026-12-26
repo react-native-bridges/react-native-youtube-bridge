@@ -2,7 +2,11 @@
 
 The player object returned by `useYouTubePlayer` exposes direct playback controls, async getters, and dynamic video loading methods.
 
-> Async getter methods are useful after the player is ready. Before `YoutubeView` attaches the underlying controller, a getter can return `undefined`, so subscribe to `ready` before relying on these values.
+In 3.x, `player.isReady()` returns `true` when the current view can accept commands. On the first load, you can run commands directly in the `ready` callback. Calls before readiness or after the view detaches return `undefined`.
+
+On iOS and Android, an in-flight getter resolves to `null` if the view detaches, the command reports an error, or no reply arrives within five seconds. Check `value != null` so that zero and `false` remain valid results.
+
+On iOS and Android in 3.x, hiding a player with Suspense pauses progress and mute tracking. Tracking resumes when the view returns unless you called `destroy()`. Hosted pages default to a one-second progress interval on resume. For a custom page, set a different interval in milliseconds with `useYouTubeEvent(player, 'progress', 750)`.
 
 ## Playback actions
 
@@ -17,7 +21,7 @@ player.seekTo(30, true);
 
 When you pass a player with a different video ID to the same `YoutubeView`, wait for the new video's `ready` event before calling methods such as `seekTo(30)`. Starting in 2.2.6, calls made before the new video is ready return `undefined` and are not queued.
 
-If you replace only the player instance and keep the same video and options, the WebView can reuse the loaded page. The replacement can accept commands without another `ready` event.
+If you replace only the player instance and keep the same video and options, the WebView can reuse the loaded page. The replacement can accept commands without another `ready` event. In 3.x, check `player.isReady()` on the replacement before sending a command.
 
 ## Volume and mute
 

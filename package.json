@@ -33,7 +33,7 @@
     "lint": "oxlint",
     "lint:ci": "oxlint --format=github",
     "lint:fix": "oxlint --fix",
-    "test": "pnpm --filter @react-native-youtube-bridge/core build && pnpm --filter react-native-youtube-bridge test",
+    "test": "pnpm --filter @react-native-youtube-bridge/react... build && pnpm --filter react-native-youtube-bridge test",
     "test:packages": "node scripts/check-packages.mjs",
     "typecheck": "pnpm -r run typecheck"
   },
