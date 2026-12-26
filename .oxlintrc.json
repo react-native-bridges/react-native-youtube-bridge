@@ -50,7 +50,7 @@
   },
   "overrides": [
     {
-      "files": ["packages/**/src/__tests__/*.test.tsx"],
+      "files": ["packages/**/src/__tests__/*.test.{ts,tsx}"],
       "plugins": ["jest"],
       "env": {
         "jest": true

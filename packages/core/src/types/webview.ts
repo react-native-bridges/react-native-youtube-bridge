@@ -12,6 +12,7 @@ interface StateChangeMessageData {
 
 interface ErrorMessageData {
   type: 'error';
+  id?: string;
   error: YoutubeError;
 }
 

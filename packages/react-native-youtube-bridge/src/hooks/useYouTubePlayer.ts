@@ -6,7 +6,7 @@ import type {
 import { useYouTubeVideoId } from '@react-native-youtube-bridge/react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
-import YoutubePlayer from '../modules/YoutubePlayer';
+import YoutubePlayer, { INTERNAL_RELEASE_PLAYER } from '../modules/YoutubePlayer';
 
 /**
  * @param source - The source of the Youtube video.
@@ -78,7 +78,8 @@ const useYouTubePlayer = (source: YoutubeSource, config?: YoutubePlayerVars): Yo
 
     return () => {
       if (playerRef.current && !isFastRefresh.current) {
-        playerRef.current?.destroy();
+        // React can replay effect cleanup without disposing the player instance.
+        playerRef.current[INTERNAL_RELEASE_PLAYER]();
       }
     };
   }, []);

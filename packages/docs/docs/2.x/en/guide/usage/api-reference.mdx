@@ -38,7 +38,11 @@ Fetches optional metadata for richer UI.
 - `getPlayerState`, `getVideoLoadedFraction`
 - `loadVideoById`, `cueVideoById`, `setSize`
 
-> Async getter methods should be called after the `ready` event when you need reliable values. Before the render surface is attached, they can return `undefined`.
+In 3.x, `player.isReady()` returns `true` when the current view can accept commands. Calls before readiness or after the view detaches return `undefined`.
+
+On iOS and Android, replacing a player with the same video and options may not trigger another `ready` event. When switching videos, wait for the new video's `ready` event. See [Player Controls](/guide/usage/player-controls.html) for details.
+
+On iOS and Android, an in-flight getter resolves to `null` if the view detaches, the command reports an error, or no reply arrives within five seconds. Check `value != null` so that zero and `false` remain valid results.
 
 ## Events
 

@@ -1,10 +1,16 @@
 import type { PlayerEvents } from '@react-native-youtube-bridge/core';
 import { type WebView } from 'react-native-webview';
 
+let nextCommandId = 0;
+
 class WebviewYoutubePlayerController {
   private webViewRef: React.RefObject<WebView | null>;
-  private commandId = 0;
-  private pendingCommands: Map<string, (result: unknown) => void> = new Map();
+  private destroyed = false;
+  private cleanupTarget: WebView | null = null;
+  private pendingCommands = new Map<
+    string,
+    { resolve: (result: unknown) => void; timeout: ReturnType<typeof setTimeout> }
+  >();
 
   constructor(webViewRef: React.RefObject<WebView | null>) {
     this.webViewRef = webViewRef;
@@ -16,8 +22,15 @@ class WebviewYoutubePlayerController {
     return new WebviewYoutubePlayerController(webViewRef);
   }
 
-  getPendingCommands(): Map<string, (result: unknown) => void> {
-    return this.pendingCommands;
+  resolveCommand(id: string, result: unknown): void {
+    const pending = this.pendingCommands.get(id);
+    if (!pending) {
+      return;
+    }
+
+    this.pendingCommands.delete(id);
+    clearTimeout(pending.timeout);
+    pending.resolve(result);
   }
 
   async play(): Promise<void> {
@@ -40,8 +53,8 @@ class WebviewYoutubePlayerController {
     await this.executeCommand('setVolume', [volume]);
   }
 
-  async getVolume(): Promise<number> {
-    return await this.executeCommand('getVolume', [], true);
+  async getVolume(): Promise<number | null> {
+    return await this.executeCommand<number>('getVolume', [], true);
   }
 
   async mute(): Promise<void> {
@@ -52,44 +65,44 @@ class WebviewYoutubePlayerController {
     await this.executeCommand('unMute');
   }
 
-  async isMuted(): Promise<boolean> {
-    return await this.executeCommand('isMuted', [], true);
+  async isMuted(): Promise<boolean | null> {
+    return await this.executeCommand<boolean>('isMuted', [], true);
   }
 
-  async getCurrentTime(): Promise<number> {
-    return await this.executeCommand('getCurrentTime', [], true);
+  async getCurrentTime(): Promise<number | null> {
+    return await this.executeCommand<number>('getCurrentTime', [], true);
   }
 
-  async getDuration(): Promise<number> {
-    return await this.executeCommand('getDuration', [], true);
+  async getDuration(): Promise<number | null> {
+    return await this.executeCommand<number>('getDuration', [], true);
   }
 
-  async getVideoUrl(): Promise<string> {
-    return await this.executeCommand('getVideoUrl', [], true);
+  async getVideoUrl(): Promise<string | null> {
+    return await this.executeCommand<string>('getVideoUrl', [], true);
   }
 
-  async getVideoEmbedCode(): Promise<string> {
-    return await this.executeCommand('getVideoEmbedCode', [], true);
+  async getVideoEmbedCode(): Promise<string | null> {
+    return await this.executeCommand<string>('getVideoEmbedCode', [], true);
   }
 
-  async getPlaybackRate(): Promise<number> {
-    return await this.executeCommand('getPlaybackRate', [], true);
+  async getPlaybackRate(): Promise<number | null> {
+    return await this.executeCommand<number>('getPlaybackRate', [], true);
   }
 
-  async getAvailablePlaybackRates(): Promise<number[]> {
-    return await this.executeCommand('getAvailablePlaybackRates', [], true);
+  async getAvailablePlaybackRates(): Promise<number[] | null> {
+    return await this.executeCommand<number[]>('getAvailablePlaybackRates', [], true);
   }
 
-  async getPlayerState(): Promise<number> {
-    return await this.executeCommand('getPlayerState', [], true);
+  async getPlayerState(): Promise<number | null> {
+    return await this.executeCommand<number>('getPlayerState', [], true);
   }
 
   async setPlaybackRate(suggestedRate: number): Promise<void> {
     await this.executeCommand('setPlaybackRate', [suggestedRate]);
   }
 
-  async getVideoLoadedFraction(): Promise<number> {
-    return await this.executeCommand('getVideoLoadedFraction', [], true);
+  async getVideoLoadedFraction(): Promise<number | null> {
+    return await this.executeCommand<number>('getVideoLoadedFraction', [], true);
   }
 
   async loadVideoById(videoId: string, startSeconds?: number, endSeconds?: number): Promise<void> {
@@ -116,29 +129,29 @@ class WebviewYoutubePlayerController {
     await this.executeCommand('setMutedTrackingEnabled', [enabled]);
   }
 
-  private executeCommand(
+  private executeCommand<T = unknown>(
     command: string,
     args: (string | number | boolean | undefined)[] = [],
     needsResult = false,
-  ): Promise<any> {
-    return new Promise((resolve) => {
-      if (!this.webViewRef.current) {
+  ): Promise<T | null> {
+    return new Promise((resolve, reject) => {
+      const target = this.webViewRef.current ?? (command === 'cleanup' ? this.cleanupTarget : null);
+      if (this.destroyed || !target) {
         resolve(null);
         return;
       }
 
-      const messageId = needsResult ? (++this.commandId).toString() : undefined;
+      const messageId = needsResult ? (++nextCommandId).toString() : undefined;
 
       if (needsResult && messageId) {
         const timeout = setTimeout(() => {
-          this.pendingCommands.delete(messageId);
           console.warn('Command timeout:', command, messageId);
-          resolve(null);
+          this.resolveCommand(messageId, null);
         }, 5000);
 
-        this.pendingCommands.set(messageId, (result) => {
-          clearTimeout(timeout);
-          resolve(result);
+        this.pendingCommands.set(messageId, {
+          timeout,
+          resolve: (result) => resolve(result as T | null),
         });
       }
 
@@ -152,10 +165,20 @@ class WebviewYoutubePlayerController {
         window.__execCommand && window.__execCommand(${JSON.stringify(commandData)}); true;
       `;
 
-      this.webViewRef.current.injectJavaScript(injectScript);
-
-      if (!needsResult) {
-        resolve(null);
+      try {
+        target.injectJavaScript(injectScript);
+        if (!needsResult) {
+          resolve(null);
+        }
+      } catch (error) {
+        if (messageId) {
+          const pending = this.pendingCommands.get(messageId);
+          if (pending) {
+            clearTimeout(pending.timeout);
+          }
+          this.pendingCommands.delete(messageId);
+        }
+        reject(error);
       }
     });
   }
@@ -169,9 +192,32 @@ class WebviewYoutubePlayerController {
     // no-op only for web
   }
 
+  suspend(): void {
+    // React clears the imperative ref after layout cleanup. Retain it only for disposal.
+    this.cleanupTarget = this.webViewRef.current;
+    this.cancelPendingCommands();
+  }
+
+  resume(): void {
+    this.cleanupTarget = null;
+  }
+
+  cancelPendingCommands(): void {
+    for (const id of this.pendingCommands.keys()) {
+      this.resolveCommand(id, null);
+    }
+  }
+
   async destroy(): Promise<void> {
-    this.pendingCommands.clear();
-    await this.cleanup();
+    if (this.destroyed) {
+      return;
+    }
+
+    const cleanup = this.cleanup();
+    this.cleanupTarget = null;
+    this.destroyed = true;
+    this.cancelPendingCommands();
+    await cleanup;
   }
 }
 

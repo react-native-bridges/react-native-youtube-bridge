@@ -27,7 +27,11 @@ export {
 - `getPlayerState`, `getVideoLoadedFraction`
 - `loadVideoById`, `cueVideoById`, `setSize`
 
-> 비동기 getter 메서드의 값을 안정적으로 사용해야 한다면 `ready` 이벤트 이후에 호출하세요. 렌더 표면이 아직 연결되기 전에는 `undefined`를 반환할 수 있습니다.
+버전 3.x에서 `player.isReady()`는 현재 뷰가 명령을 받을 수 있으면 `true`를 반환합니다. 준비 전이나 뷰가 분리된 후에 호출한 명령은 `undefined`를 반환합니다.
+
+iOS와 Android에서는 같은 영상과 설정으로 플레이어만 교체하면 `ready`가 다시 발생하지 않을 수 있습니다. 다른 영상으로 바꿀 때는 새 영상의 `ready`를 기다리세요. 자세한 내용은 [플레이어 제어](/ko/guide/usage/player-controls.html)를 참고하세요.
+
+iOS와 Android에서 조회 도중 뷰가 분리되거나, 명령 오류 응답을 받거나, 5초 안에 응답이 오지 않으면 조회 결과는 `null`입니다. 0과 `false`도 유효한 값이므로 `value != null`로 확인하세요.
 
 ## 이벤트
 

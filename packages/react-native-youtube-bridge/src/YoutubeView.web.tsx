@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useWindowDimensions } from 'react-native';
 
 import {
-  INTERNAL_SET_CONTROLLER_INSTANCE,
-  INTERNAL_UPDATE_PROGRESS_INTERVAL,
+  INTERNAL_CONTROLLER_READY,
+  INTERNAL_DETACH_CONTROLLER,
+  INTERNAL_REGISTER_WEB_CONTROLLER,
 } from './modules/YoutubePlayer';
 import type { YoutubeViewProps } from './types/youtube';
 import YoutubeViewWrapper from './YoutubeViewWrapper';
@@ -13,7 +14,6 @@ function YoutubeView({ player, height, width, style, iframeStyle }: YoutubeViewP
   const { width: screenWidth } = useWindowDimensions();
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const playerRef = useRef<WebYoutubePlayerController | null>(null);
 
   const [isInitialized, setIsInitialized] = useState(false);
 
@@ -38,14 +38,13 @@ function YoutubeView({ player, height, width, style, iframeStyle }: YoutubeViewP
     containerRef.current.id = containerId;
     const options = player.getOptions();
     const controller = WebYoutubePlayerController.createInstance();
-    playerRef.current = controller;
+    if (!player[INTERNAL_REGISTER_WEB_CONTROLLER](controller)) {
+      return;
+    }
 
-    player[INTERNAL_SET_CONTROLLER_INSTANCE](playerRef.current);
-    player[INTERNAL_UPDATE_PROGRESS_INTERVAL]();
-
-    playerRef.current?.updateCallbacks({
+    controller.updateCallbacks({
       onReady: (playerInfo) => {
-        player.emit('ready', playerInfo);
+        player[INTERNAL_CONTROLLER_READY](controller, playerInfo);
       },
       onStateChange: (state) => {
         player.emit('stateChange', state);
@@ -70,16 +69,13 @@ function YoutubeView({ player, height, width, style, iframeStyle }: YoutubeViewP
       },
     });
 
-    playerRef.current?.createPlayer(containerId, {
+    controller.createPlayer(containerId, {
       videoId,
       ...options,
     });
 
     return () => {
-      if (playerRef.current) {
-        playerRef.current.destroy();
-        playerRef.current = null;
-      }
+      player[INTERNAL_DETACH_CONTROLLER](controller);
     };
   }, [isInitialized, player]);
 
