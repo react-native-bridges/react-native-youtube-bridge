@@ -13,6 +13,12 @@ player.stop();
 player.seekTo(30, true);
 ```
 
+### Switching players on iOS and Android
+
+When you pass a player with a different video ID to the same `YoutubeView`, wait for the new video's `ready` event before calling methods such as `seekTo(30)`. Starting in 2.2.6, calls made before the new video is ready return `undefined` and are not queued.
+
+If you replace only the player instance and keep the same video and options, the WebView can reuse the loaded page. The replacement can accept commands without another `ready` event.
+
 ## Volume and mute
 
 ```tsx
